@@ -4,7 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Задачи официантов</title>
+<title>Утренняя рутина</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -35,27 +36,32 @@ button {
   color: white;
   border: none;
   font-weight: bold;
+  cursor: pointer;
 }
 .secondary {
   background: #e8edf3;
   color: #182230;
 }
 small { color: #667085; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<h1>☀️ Утренняя рутина</h1>
+<div id="status">Проверяем доступ...</div>
 
-<h1>☀️ Утренние задачи</h1>
-
+<main id="app" hidden>
 <div class="card">
   <b>Дата смены</b>
-  <input type="date" id="date">
+  <input type="date" id="date" readonly>
 </div>
 
 <div class="card">
   <b>Официанты на смене</b>
-  <textarea id="staff" rows="5"
-    placeholder="Каждое имя с новой строки"></textarea>
+  <textarea id="staff" rows="5" readonly></textarea>
+  <button class="secondary" onclick="loadStaff()">
+    Обновить график
+  </button>
 </div>
 
 <div class="card">
@@ -69,39 +75,156 @@ small { color: #667085; }
 </div>
 
 <button onclick="generate()">Распределить задачи</button>
-<button class="secondary" onclick="generate()">Перераспределить</button>
+<button class="secondary" onclick="generate()">
+  Перераспределить
+</button>
 
 <div id="result"></div>
 
 <button onclick="save()">Сохранить смену</button>
-<button class="secondary" onclick="showHistory()">История смен</button>
-
+<button class="secondary" onclick="showHistory()">
+  История смен
+</button>
 <div id="history"></div>
 
+<section id="admin" hidden>
+  <div class="card">
+    <h2>Управление доступом</h2>
+    <input id="telegramId" inputmode="numeric"
+      placeholder="Telegram ID сотрудника">
+    <button onclick="changeAccess('add')">
+      Добавить участника
+    </button>
+    <button class="secondary"
+      onclick="changeAccess('remove')">
+      Удалить участника
+    </button>
+    <button class="secondary"
+      onclick="changeAccess('list')">
+      Список участников
+    </button>
+    <div id="accessList"></div>
+  </div>
+</section>
+</main>
+
 <script>
+const API = 'https://script.google.com/macros/s/AKfycbxNqTsv5Fe85MybyKWgV-W2p-3Ifkk7gBVNe3oT6AS0VmhAeE8Zbqm-Rbb8Ex5VgqMc5w/exec';
+
+const tg = window.Telegram?.WebApp;
 const el = id => document.getElementById(id);
-const lines = id => [...new Set(
-  el(id).value.split('\n').map(x => x.trim()).filter(Boolean)
-)];
 
 let assignments = [];
-let history = JSON.parse(
-  localStorage.getItem('waiterHistory') || '[]'
-);
+let history = [];
+let authorized = false;
+let isAdmin = false;
 
-el('date').value = new Date().toLocaleDateString('sv-SE');
-el('staff').value = localStorage.getItem('waiterStaff') || '';
+const lines = id => [...new Set(
+  el(id).value.split('\n')
+    .map(x => x.trim()).filter(Boolean)
+)];
+
+async function api(action, extra = {}) {
+  if (!tg?.initData) {
+    throw new Error('Откройте приложение через Telegram');
+  }
+
+  const response = await fetch(API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=UTF-8'
+    },
+    body: JSON.stringify({
+      ...extra,
+      action,
+      initData: tg.initData
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error('Ошибка соединения с сервером');
+  }
+
+  const data = await response.json();
+
+  if (data.error) {
+    if (data.error === 'Доступ запрещён') {
+      authorized = false;
+      el('app').hidden = true;
+      el('status').textContent = data.error;
+    }
+    throw new Error(data.error);
+  }
+
+  return data;
+}
+
+async function start() {
+  tg?.ready();
+  tg?.expand();
+
+  try {
+    const access = await api('checkAccess');
+
+    if (!access.allowed) {
+      throw new Error('Доступ запрещён');
+    }
+
+    authorized = true;
+    isAdmin = access.admin === true;
+
+    try {
+      history = JSON.parse(
+        localStorage.getItem('waiterHistory') || '[]'
+      );
+    } catch {
+      history = [];
+    }
+
+    el('admin').hidden = !isAdmin;
+    el('app').hidden = false;
+    el('status').textContent = isAdmin
+      ? 'Режим администратора'
+      : 'Доступ разрешён';
+
+    await loadStaff();
+  } catch (error) {
+    el('app').hidden = true;
+    el('status').textContent = error.message;
+  }
+}
+
+async function loadStaff() {
+  if (!authorized) return;
+
+  try {
+    const data = await api('getMorningStaff');
+
+    el('date').value = new Intl.DateTimeFormat(
+      'sv-SE', { timeZone: 'Europe/Moscow' }
+    ).format(new Date());
+
+    el('staff').value = data.employees.join('\n');
+
+    assignments = [];
+    render();
+  } catch (error) {
+    alert(error.message);
+  }
+}
 
 function generate() {
+  if (!authorized) return;
+
   const staff = lines('staff');
   const tasks = lines('tasks');
 
   if (!staff.length || !tasks.length) {
-    alert('Добавьте сотрудников и задачи');
+    alert('Нет сотрудников или задач');
     return;
   }
 
-  const load = {};
+  const load = Object.create(null);
   staff.forEach(name => load[name] = 0);
 
   assignments = tasks.map(task => {
@@ -115,7 +238,7 @@ function generate() {
       staff.map(name => [name, Math.random()])
     );
 
-    const sorted = [...staff].sort((a,b) =>
+    const sorted = [...staff].sort((a, b) =>
       load[a] - load[b] ||
       score(a) - score(b) ||
       random[a] - random[b]
@@ -123,7 +246,8 @@ function generate() {
 
     const name = sorted[0];
     load[name]++;
-    return {task, name};
+
+    return { task, name };
   });
 
   render();
@@ -159,28 +283,45 @@ function render() {
   });
 }
 
-function save() {
+async function save() {
+  if (!authorized) return;
+
   if (!assignments.length || !el('date').value) {
-    alert('Укажите дату и распределите задачи');
+    alert('Сначала распределите задачи');
     return;
   }
 
-  history = history.filter(
-    day => day.date !== el('date').value
-  );
+  try {
+    const access = await api('checkAccess');
 
-  history.push({
-    date: el('date').value,
-    assignments: JSON.parse(JSON.stringify(assignments))
-  });
+    if (!access.allowed) {
+      throw new Error('Доступ запрещён');
+    }
 
-  localStorage.setItem('waiterHistory', JSON.stringify(history));
-  localStorage.setItem('waiterStaff', el('staff').value);
+    history = history.filter(
+      day => day.date !== el('date').value
+    );
 
-  alert('Смена сохранена!');
+    history.push({
+      date: el('date').value,
+      assignments: JSON.parse(
+        JSON.stringify(assignments)
+      )
+    });
+
+    localStorage.setItem(
+      'waiterHistory', JSON.stringify(history)
+    );
+
+    alert('Смена сохранена!');
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
 function showHistory() {
+  if (!authorized) return;
+
   const container = el('history');
   container.replaceChildren();
 
@@ -189,7 +330,7 @@ function showHistory() {
     return;
   }
 
-  [...history].sort((a,b) =>
+  [...history].sort((a, b) =>
     b.date.localeCompare(a.date)
   ).forEach(day => {
     const card = document.createElement('div');
@@ -208,6 +349,45 @@ function showHistory() {
     container.appendChild(card);
   });
 }
+
+async function changeAccess(operation) {
+  if (!authorized || !isAdmin) return;
+
+  const telegramId = el('telegramId').value.trim();
+
+  if (operation !== 'list' &&
+      !/^\d{1,16}$/.test(telegramId)) {
+    alert('Введите числовой Telegram ID');
+    return;
+  }
+
+  try {
+    const data = await api('manageAccess', {
+      operation,
+      telegramId
+    });
+
+    const container = el('accessList');
+    container.replaceChildren();
+
+    const title = document.createElement('p');
+    title.textContent = 'Разрешённые участники: ' +
+      data.allowedIds.length;
+    container.appendChild(title);
+
+    data.allowedIds.forEach(id => {
+      const p = document.createElement('p');
+      p.textContent = id;
+      container.appendChild(p);
+    });
+
+    el('telegramId').value = '';
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+start();
 </script>
 </body>
 </html>
