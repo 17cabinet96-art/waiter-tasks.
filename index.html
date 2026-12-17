@@ -1,0 +1,213 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Задачи официантов</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, sans-serif;
+  background: #f3f4f6;
+  color: #182230;
+  padding: 16px;
+  max-width: 600px;
+  margin: auto;
+}
+h1 { font-size: 26px; }
+.card {
+  background: white;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+textarea, button, select, input {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  border-radius: 10px;
+  border: 1px solid #ddd;
+  font-size: 16px;
+}
+button {
+  background: #2481cc;
+  color: white;
+  border: none;
+  font-weight: bold;
+}
+.secondary {
+  background: #e8edf3;
+  color: #182230;
+}
+small { color: #667085; }
+</style>
+</head>
+<body>
+
+<h1>☀️ Утренние задачи</h1>
+
+<div class="card">
+  <b>Дата смены</b>
+  <input type="date" id="date">
+</div>
+
+<div class="card">
+  <b>Официанты на смене</b>
+  <textarea id="staff" rows="5"
+    placeholder="Каждое имя с новой строки"></textarea>
+</div>
+
+<div class="card">
+  <b>Утренние задачи</b>
+  <textarea id="tasks" rows="6">Протереть столы
+Подготовить приборы
+Проверить меню
+Подготовить салфетки
+Проверить чистоту зала</textarea>
+  <small>Список задач можно изменить.</small>
+</div>
+
+<button onclick="generate()">Распределить задачи</button>
+<button class="secondary" onclick="generate()">Перераспределить</button>
+
+<div id="result"></div>
+
+<button onclick="save()">Сохранить смену</button>
+<button class="secondary" onclick="showHistory()">История смен</button>
+
+<div id="history"></div>
+
+<script>
+const el = id => document.getElementById(id);
+const lines = id => [...new Set(
+  el(id).value.split('\n').map(x => x.trim()).filter(Boolean)
+)];
+
+let assignments = [];
+let history = JSON.parse(
+  localStorage.getItem('waiterHistory') || '[]'
+);
+
+el('date').value = new Date().toLocaleDateString('sv-SE');
+el('staff').value = localStorage.getItem('waiterStaff') || '';
+
+function generate() {
+  const staff = lines('staff');
+  const tasks = lines('tasks');
+
+  if (!staff.length || !tasks.length) {
+    alert('Добавьте сотрудников и задачи');
+    return;
+  }
+
+  const load = {};
+  staff.forEach(name => load[name] = 0);
+
+  assignments = tasks.map(task => {
+    const score = name => history
+      .filter(day => day.date !== el('date').value)
+      .flatMap(day => day.assignments)
+      .filter(a => a.name === name && a.task === task)
+      .length;
+
+    const random = Object.fromEntries(
+      staff.map(name => [name, Math.random()])
+    );
+
+    const sorted = [...staff].sort((a,b) =>
+      load[a] - load[b] ||
+      score(a) - score(b) ||
+      random[a] - random[b]
+    );
+
+    const name = sorted[0];
+    load[name]++;
+    return {task, name};
+  });
+
+  render();
+}
+
+function render() {
+  const result = el('result');
+  result.replaceChildren();
+
+  assignments.forEach((a, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const title = document.createElement('b');
+    title.textContent = a.task;
+
+    const select = document.createElement('select');
+
+    lines('staff').forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      option.selected = name === a.name;
+      select.appendChild(option);
+    });
+
+    select.onchange = () => {
+      assignments[i].name = select.value;
+    };
+
+    card.append(title, select);
+    result.appendChild(card);
+  });
+}
+
+function save() {
+  if (!assignments.length || !el('date').value) {
+    alert('Укажите дату и распределите задачи');
+    return;
+  }
+
+  history = history.filter(
+    day => day.date !== el('date').value
+  );
+
+  history.push({
+    date: el('date').value,
+    assignments: JSON.parse(JSON.stringify(assignments))
+  });
+
+  localStorage.setItem('waiterHistory', JSON.stringify(history));
+  localStorage.setItem('waiterStaff', el('staff').value);
+
+  alert('Смена сохранена!');
+}
+
+function showHistory() {
+  const container = el('history');
+  container.replaceChildren();
+
+  if (!history.length) {
+    container.textContent = 'История пока пуста';
+    return;
+  }
+
+  [...history].sort((a,b) =>
+    b.date.localeCompare(a.date)
+  ).forEach(day => {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const title = document.createElement('b');
+    title.textContent = day.date;
+    card.appendChild(title);
+
+    day.assignments.forEach(a => {
+      const p = document.createElement('p');
+      p.textContent = a.task + ' — ' + a.name;
+      card.appendChild(p);
+    });
+
+    container.appendChild(card);
+  });
+}
+</script>
+</body>
+</html>
