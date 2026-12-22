@@ -220,6 +220,8 @@ async function loadStaff() {
   }
 }
 
+const heavyRoster = new Set(["бачанов","фонарев","суворов","абдрахимов","мельников","дюкин","чугунов","пархоменко","аксенов","андрюков","княжеский","хручинин","наврузов","наунин","тищенко","мамедов","кулагин","козиев","загорный"]);
+function heavyEligible(name){return name.toLowerCase().replace(/ё/g,'е').split(/\s+/).some(word=>heavyRoster.has(word));}
 async function generate() {
   const date = el('date').value;
   try { await refreshHistory(); } catch(e) { alert('Не удалось загрузить общую историю: '+e.message); return; }
@@ -236,17 +238,18 @@ async function generate() {
   assignments=[];
   const tables='Столы, стулья и свет', station='Стейшены и сборка с собой', extra='После 10:00';
   function assign(task,count,weight,preferUnused=false){
+    const pool=task===tables?staff.filter(heavyEligible):staff;
     const chosen=new Set();
     const prior=n=>history.filter(d=>d.date<date).flatMap(d=>d.assignments).filter(a=>a.name===n&&a.task===task).length;
-    for(let i=0;i<Math.min(count,staff.length);i++){
+    for(let i=0;i<Math.min(count,pool.length);i++){
       const random=Object.fromEntries(staff.map(n=>[n,Math.random()]));
-      const n=staff.filter(n=>!chosen.has(n)).sort((a,b)=>load[a]-load[b]||prior(a)-prior(b)||random[a]-random[b])[0];
+      const n=pool.filter(n=>!chosen.has(n)).sort((a,b)=>load[a]-load[b]||prior(a)-prior(b)||random[a]-random[b])[0];
       chosen.add(n);load[n]+=weight;assignments.push({task,name:n});
     }
   }
   const zones=tasks.filter(t=>t.startsWith('Зал:'));
   const primary=tasks.filter(t=>![tables,station,'Роксы','Бутылки',extra,...zones].includes(t));
-  if(tasks.includes(tables))assign(tables,staff.length>=7?3:2,2);
+  if(tasks.includes(tables)){const needed=staff.length>=7?3:2;assign(tables,needed,2);if(staff.filter(heavyEligible).length<needed)alert('Недостаточно сотрудников из списка для переноса столов и стульев. Наставнику нужно организовать помощь.');}
   zones.forEach(t=>assign(t,1,2));
   if(tasks.includes(station))assign(station,staff.length>=7?2:1,2);
   primary.forEach(t=>assign(t,1,1));
