@@ -62,6 +62,7 @@ button:disabled {opacity:.5;cursor:default;}
 .nav button {min-height:84px;border-radius:15px;letter-spacing:.2px;}
 .nav button:not(:disabled):active {transform:scale(.98);}
 body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
+.assignment-row{display:grid;grid-template-columns:minmax(85px,30%) minmax(0,1fr);gap:12px;padding:12px 8px;border-bottom:1px solid #505050;background:#252525;overflow-wrap:anywhere}.assignment-header{background:#8e2028;border-radius:10px 10px 0 0}.assignment-person{font-size:14px}.assignment-duty{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #444;font-size:14px;line-height:1.45}.assignment-duty:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}.assignment-duty ul{padding-left:17px;margin:8px 0}.assignment-duty select{font-size:13px;padding:8px;max-width:100%}.assignment-duty li{margin-bottom:5px}#result{margin:16px 0;border-radius:10px;overflow:hidden}
 </style>
 </head>
 <body>
@@ -247,35 +248,33 @@ function openSection(section) {
 function render() {
   const result = el('result');
   result.replaceChildren();
-
-  assignments.forEach((a, i) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-
-    const title = document.createElement('b');
-    title.textContent = a.task;
-
-    const select = document.createElement('select');
-
-    const staff = [...new Set([
-      ...lines('staff'), a.name
-    ])];
-
-    staff.forEach(name => {
-      const option = document.createElement('option');
-      option.value = name;
-      option.textContent = name;
-      option.selected = name === a.name;
-      select.appendChild(option);
+  const staff = [...new Set([...lines('staff'), ...assignments.map(a=>a.name)])];
+  if (!assignments.length) return;
+  const header = document.createElement('div');
+  header.className = 'assignment-row assignment-header';
+  const left = document.createElement('b'); left.textContent = 'Исполнитель';
+  const right = document.createElement('b'); right.textContent = 'Задачи и подзадачи';
+  header.append(left,right); result.appendChild(header);
+  staff.forEach(name => {
+    const row = document.createElement('div'); row.className='assignment-row';
+    const person = document.createElement('b'); person.className='assignment-person'; person.textContent=name;
+    const duties = document.createElement('div');
+    assignments.forEach((a,i)=>{
+      if(a.name!==name) return;
+      const block=document.createElement('div'); block.className='assignment-duty';
+      const title=document.createElement('b'); title.textContent=a.task; block.appendChild(title);
+      if(taskDetails[a.task]){
+        const list=document.createElement('ul');
+        taskDetails[a.task].split(/(?<=\.)\s+/).filter(Boolean).forEach(part=>{const li=document.createElement('li');li.textContent=part;list.appendChild(li);});
+        block.appendChild(list);
+      }
+      const select=document.createElement('select'); select.setAttribute('aria-label','Изменить исполнителя: '+a.task);
+      staff.forEach(n=>{const option=document.createElement('option');option.value=n;option.textContent=n===name?'Исполнитель: '+n:n;option.selected=n===name;select.appendChild(option);});
+      select.onchange=()=>{assignments[i].name=select.value;render();};
+      block.appendChild(select); duties.appendChild(block);
     });
-
-    select.onchange = () => {
-      assignments[i].name = select.value;
-    };
-
-    card.append(title, select);
-    if(taskDetails[a.task]) { const details=document.createElement("details"); const summary=document.createElement("summary"); summary.textContent="Инструкция"; const p=document.createElement("p"); p.textContent=taskDetails[a.task]; details.append(summary,p); card.appendChild(details); }
-    result.appendChild(card);
+    if(!duties.children.length) duties.textContent='Нет назначенных задач';
+    row.append(person,duties);result.appendChild(row);
   });
 }
 
