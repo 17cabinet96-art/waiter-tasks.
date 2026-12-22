@@ -82,7 +82,7 @@ body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 <p>Команда · Рабочий портал</p>
 <nav class="nav">
 <button onclick="openSection('opening')">Открытие смены</button>
-<button onclick="openSection('history')">История смен</button>
+
 <button onclick="openSection('mentors')">Обязанности наставников</button>
 <button class="secondary" disabled>Закрытие · скоро</button>
 <button class="secondary" disabled>Чаевые · скоро</button>
@@ -104,7 +104,7 @@ body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
   </button>
 </div>
 
-<div class="card">
+<div class="card" hidden>
   <b>Утренние задачи</b><p>Для всех: отметиться у наставника, к 09:00 быть переодетыми в зале; протереть ножки всех стульев вчерашними тряпками и спустить их. После задачи — к наставнику за следующей. Заказы доставок строго до 09:00. Зал готов к 09:30.</p><details><summary>После 10:00</summary><p>Протереть перегородки, кашпо, полки, шкаф у раздачи, щиток у веранды, металлическую перегородку вдоль окон, триджеки и подставки под сумки; сообщить о поломках и равномерно расставить. Проверить чистоту и расположение телег. Протереть кубики для приборов внутри и снаружи, кулеры.</p></details>
   <textarea id="tasks" rows="6">Столы, стулья и свет
 Зал: зоны 1–3
@@ -125,9 +125,7 @@ body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 <details id="editPanel" hidden><summary>Изменить исполнителей</summary><div id="editAssignments"></div></details>
 
 <button id="saveButton" onclick="save()">Сохранить смену</button>
-<button class="secondary" onclick="openSection('history')">
-  История смен
-</button>
+
 
 </section><section id="mentorsPanel" hidden><h2>Обязанности наставников</h2><div class="card"><p>Раздел готовится. Распределение станет доступно после добавления утверждённого списка сотрудников и обязанностей.</p></div></section><section id="historyPanel" hidden><h2>История смен</h2><div id="history"></div></section>
 
