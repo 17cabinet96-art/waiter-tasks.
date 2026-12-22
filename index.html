@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Утренняя рутина</title>
+<title>THE БЫК — Команда</title>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -56,6 +56,12 @@ small,#status {color:#bdb7b3;}
 .nav button {margin:0;text-align:left;padding:16px;}
 button:disabled {opacity:.5;cursor:default;}
 [hidden] {display:none!important;}
+
+.brand {position:relative;isolation:isolate;overflow:hidden;min-height:190px;display:flex;align-items:flex-end;padding:24px 20px;border:1px solid #49352e;border-bottom:4px solid #c62b32;border-radius:20px;background:radial-gradient(ellipse at 80% 20%,#69312b 0%,#2c1b1a 45%,#141414 85%);font-family:Impact,'Arial Narrow',sans-serif;font-size:clamp(48px,12vw,76px);letter-spacing:-1px;}
+.brand::before {content:"";position:absolute;inset:0;z-index:-1;opacity:.65;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 200'%3E%3Cg fill='none' stroke='%23c8a18c' stroke-width='3' stroke-linejoin='round'%3E%3Cpath d='M160 165L123 139 108 83 73 66 37 30 43 75 80 103 111 110 M160 165L197 139 212 83 247 66 283 30 277 75 240 103 209 110 M108 83L160 62 212 83 M123 139L139 117 181 117 197 139 M139 117L132 95 112 90 M181 117L188 95 208 90 M140 145L180 145'/%3E%3C/g%3E%3C/svg%3E") right center/auto 100% no-repeat;}
+.nav button {min-height:84px;border-radius:15px;letter-spacing:.2px;}
+.nav button:not(:disabled):active {transform:scale(.98);}
+body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 </style>
 </head>
 <body>
