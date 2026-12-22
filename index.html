@@ -250,7 +250,12 @@ async function generate() {
   zones.forEach(t=>assign(t,1,2));
   if(tasks.includes(station))assign(station,staff.length>=7?2:1,2);
   primary.forEach(t=>assign(t,1,1));
-  assign(extra,staff.length>=6?2:1,1);
+  // Additional duties only for staff already assigned a primary opening duty.
+  const eligible=[...new Set(assignments.map(a=>a.name))];
+  const extraPrior=n=>history.filter(d=>d.date<date).flatMap(d=>d.assignments).filter(a=>a.name===n&&a.task===extra).length;
+  const extraRandom=Object.fromEntries(eligible.map(n=>[n,Math.random()]));
+  eligible.sort((a,b)=>load[a]-load[b]||extraPrior(a)-extraPrior(b)||extraRandom[a]-extraRandom[b]);
+  eligible.slice(0,staff.length>=6?2:1).forEach(name=>{assignments.push({task:extra,name});load[name]+=1;});
   for(const t of ['Роксы','Бутылки'])if(tasks.includes(t))staff.forEach(name=>assignments.push({task:t,name}));
   render();
 }
