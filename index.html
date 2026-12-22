@@ -141,7 +141,7 @@ small,#status{color:#d1b5aa}
 <button id="saveButton" onclick="save()">Сохранить смену</button>
 
 
-</section><section id="mentorsPanel" hidden><h2>Обязанности наставников</h2><div class="card"><p>Раздел готовится. Распределение станет доступно после добавления утверждённого списка сотрудников и обязанностей.</p></div></section><section id="historyPanel" hidden><h2>История смен</h2><div id="history"></div></section>
+</section><section id="mentorsPanel" hidden><h2>Обязанности наставников</h2><div class="card"><label>Дата<input type="date" id="mentorDate"></label><p id="mentorStatus"></p><button class="secondary" onclick="loadMentors()">Обновить график</button></div><button onclick="generateMentors()">Распределить</button><button class="secondary" onclick="generateMentors()">Перераспределить</button><div id="mentorResult"></div><div class="card"><input id="mentorExtra" placeholder="Дополнительная обязанность"><button onclick="addMentorDuty()">Добавить обязанность</button></div><button id="mentorSave" onclick="saveMentors()">Сохранить</button><button class="secondary" onclick="openSection('history')">Общая история</button></section><section id="historyPanel" hidden><h2>История смен</h2><div id="history"></div></section>
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbyp1cemMrle_J7_5P2SMSqH_SpR_9e9cwbdQ1kW3jKS3p2aYo9JdHjT_d9bPK1lTSOGdQ/exec';
@@ -268,6 +268,7 @@ function openSection(section) {
   el('historyPanel').hidden = section !== 'history';
   el('mentorsPanel').hidden = section !== 'mentors';
   if(section === 'history') showHistory();
+  if(section === 'mentors' && !mentorLoaded) loadMentors();
 }
 function render() {
   const result = el('result');
@@ -334,19 +335,21 @@ async function showHistory() {
   const container = el('history');
   container.replaceChildren();
 
-  if (!history.length) {
+  let combined=history.map(d=>({...d,kind:'Открытие'}));
+  try {const m=await mentorGet('getMentorHistory');combined=combined.concat(m.history.map(d=>({...d,kind:'Наставники'})));}catch(e){const p=document.createElement('p');p.textContent='История наставников недоступна: '+e.message;container.append(p);}
+  if (!combined.length) {
     container.textContent = 'История пока пуста';
     return;
   }
 
-  [...history].sort((a, b) =>
+  [...combined].sort((a, b) =>
     b.date.localeCompare(a.date)
   ).forEach(day => {
     const card = document.createElement('div');
     card.className = 'card';
 
     const title = document.createElement('b');
-    title.textContent = day.date;
+    title.textContent = day.date+' · '+day.kind;
     card.appendChild(title);
 
     day.assignments.forEach(a => {
@@ -359,6 +362,68 @@ async function showHistory() {
   });
 }
 
+const MAPI='https://script.google.com/macros/s/AKfycbzg4ujeLfwOJWEMS6nh79vPEXJWoaEe3ERSx0iFNvEwL_U8fMWbRVjNvuDeCh2XHEZVbQ/exec';
+const mentorBase=['Раздача и бар','Веранда и отзывы','Раннеры и закрытие'];
+let mentorStaff=[], mentorAssignments=[], mentorHistory=[], mentorLoaded=false, mentorRequest=0;
+el('mentorDate').value=el('date').value;
+async function mentorGet(action,date=''){
+ const r=await fetch(MAPI+'?action='+action+'&date='+encodeURIComponent(date)+'&t='+Date.now(),{cache:'no-store'});
+ const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Ошибка сервера');return d;
+}
+async function loadMentors(){
+ const id=++mentorRequest,date=el('mentorDate').value;
+ mentorLoaded=false;mentorStaff=[];mentorAssignments=[];renderMentors();el('mentorStatus').textContent='Загружаем график...';
+ try{
+ const [staff,h]=await Promise.all([mentorGet('getMentorStaff',date),mentorGet('getMentorHistory')]);
+ if(id!==mentorRequest)return;
+ if(staff.date!==date||!Array.isArray(staff.employees)||!Array.isArray(h.history))throw Error('Некорректный ответ');
+ mentorStaff=[...new Set(staff.employees)];mentorHistory=h.history;
+ mentorAssignments=(mentorHistory.find(d=>d.date===date)?.assignments||[]).map(a=>({...a}));
+ mentorLoaded=true;el('mentorStatus').textContent=mentorStaff.length?'На смене: '+mentorStaff.join(', '):'Наставников на смене нет';renderMentors();
+ }catch(e){if(id===mentorRequest)el('mentorStatus').textContent='Ошибка загрузки: '+e.message;}
+}
+async function generateMentors(){
+ if(!mentorLoaded||!mentorStaff.length)return alert('Сначала загрузите график наставников');
+ const date=el('mentorDate').value,id=mentorRequest;
+ try{const h=await mentorGet('getMentorHistory');if(id!==mentorRequest)return;mentorHistory=h.history;}catch(e){return alert(e.message);}
+ const past=mentorHistory.filter(d=>d.date<date).flatMap(d=>d.assignments);
+ const previous=mentorAssignments.filter(a=>mentorBase.includes(a.task));
+ const load=Object.fromEntries(mentorStaff.map(n=>[n,0]));
+ const extras=mentorAssignments.filter(a=>!mentorBase.includes(a.task));
+ mentorAssignments=mentorBase.map(task=>{
+ const score=n=>past.filter(a=>a.name===n&&a.task===task).length;
+ const total=n=>past.filter(a=>a.name===n&&mentorBase.includes(a.task)).length;
+ const random=Object.fromEntries(mentorStaff.map(n=>[n,Math.random()]));
+ const name=[...mentorStaff].sort((a,b)=>load[a]-load[b]||Number(previous.some(x=>x.task===task&&x.name===a))-Number(previous.some(x=>x.task===task&&x.name===b))||score(a)-score(b)||total(a)-total(b)||random[a]-random[b])[0];
+ load[name]++;return {task,name};
+ }).concat(extras);renderMentors();
+}
+function renderMentors(){
+ const root=el('mentorResult');root.replaceChildren();
+ mentorAssignments.forEach((a,i)=>{
+ const card=document.createElement('div');card.className='card';
+ const label=document.createElement('b');label.textContent=a.task;card.append(label);
+ const select=document.createElement('select');
+ for(const n of [...new Set([a.name,...mentorStaff])]){
+ const option=document.createElement('option');option.value=n;option.textContent=n+(mentorStaff.includes(n)?'':' (нет в графике)');option.selected=n===a.name;option.disabled=!mentorStaff.includes(n);select.append(option);
+ }
+ select.onchange=()=>{a.name=select.value;};card.append(select);
+ if(!mentorBase.includes(a.task)){const b=document.createElement('button');b.className='secondary';b.textContent='Удалить';b.onclick=()=>{mentorAssignments.splice(i,1);renderMentors();};card.append(b);}
+ root.append(card);
+ });
+}
+function addMentorDuty(){
+ const task=el('mentorExtra').value.trim();if(!mentorLoaded||!mentorStaff.length||!task)return alert('Загрузите график и введите обязанность');
+ if(mentorAssignments.some(a=>a.task===task)||mentorBase.includes(task))return alert('Такая обязанность уже есть');
+ const name=[...mentorStaff].sort((a,b)=>mentorAssignments.filter(x=>x.name===a).length-mentorAssignments.filter(x=>x.name===b).length)[0];
+ mentorAssignments.push({task,name});el('mentorExtra').value='';renderMentors();
+}
+async function saveMentors(){
+ if(!mentorLoaded||!mentorBase.every(t=>mentorAssignments.some(a=>a.task===t))||mentorAssignments.some(a=>!mentorStaff.includes(a.name)))return alert('Распределите все основные обязанности между наставниками на смене');
+ const b=el('mentorSave');b.disabled=true;const date=el('mentorDate').value;
+ try{const r=await fetch(MAPI,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'saveMentorShift',date,assignments:mentorAssignments})});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Сохранение не подтверждено');alert('Обязанности сохранены: '+date);}catch(e){alert(e.message);}finally{b.disabled=false;}
+}
+el('mentorDate').addEventListener('change',loadMentors);
 el('date').addEventListener('change', loadStaff);
 loadStaff();
 </script>
