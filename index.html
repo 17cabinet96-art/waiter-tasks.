@@ -82,7 +82,7 @@ small { color: #667085; }
 
 <div id="result"></div>
 
-<button onclick="save()">Сохранить смену</button>
+<button id="saveButton" onclick="save()">Сохранить смену</button>
 <button class="secondary" onclick="showHistory()">
   История смен
 </button>
@@ -97,15 +97,14 @@ const el = id => document.getElementById(id);
 let assignments = [];
 let history = [];
 
-try {
-  history = JSON.parse(
-    localStorage.getItem('waiterHistory') || '[]'
-  );
-  if (!Array.isArray(history)) history = [];
-} catch {
-  history = [];
+let historyReady = false;
+async function refreshHistory() {
+  const r = await fetch(API + '?action=getHistory&t=' + Date.now(), {cache:'no-store'});
+  const d = await r.json();
+  if (!r.ok || !d.success || !Array.isArray(d.history)) throw new Error(d.error || 'Сервер не поддерживает общую историю');
+  history = d.history;
+  historyReady = true;
 }
-
 const lines = id => [...new Set(
   el(id).value.split('\n')
     .map(x => x.trim())
@@ -145,7 +144,11 @@ async function loadStaff() {
 
     el('staff').value = data.employees.join('\n');
 
-    assignments = [];
+    try {
+      await refreshHistory();
+      if (id !== requestId) return;
+      assignments = history.find(day => day.date === date)?.assignments.map(a => ({...a})) || [];
+    } catch(e) { if (id !== requestId) return; assignments = []; }
     render();
 
     el('status').textContent =
@@ -161,7 +164,10 @@ async function loadStaff() {
   }
 }
 
-function generate() {
+async function generate() {
+  const date = el('date').value;
+  try { await refreshHistory(); } catch(e) { alert('Не удалось загрузить общую историю: '+e.message); return; }
+  if (date !== el('date').value) return;
   const staff = lines('staff');
   const tasks = lines('tasks');
 
@@ -233,35 +239,22 @@ function render() {
   });
 }
 
-function save() {
-  if (!assignments.length) {
-    alert('Сначала распределите задачи');
-    return;
-  }
-
-  const updated = history.filter(
-    day => day.date !== el('date').value
-  );
-
-  updated.push({
-    date: el('date').value,
-    assignments: JSON.parse(
-      JSON.stringify(assignments)
-    )
-  });
-
+async function save() {
+  if (!assignments.length) { alert('Сначала распределите задачи'); return; }
+  const date = el('date').value;
+  const snapshot = JSON.parse(JSON.stringify(assignments));
+  const button = el('saveButton');
+  button.disabled = true;
   try {
-    localStorage.setItem(
-      'waiterHistory', JSON.stringify(updated)
-    );
-    history = updated;
-    alert('Смена сохранена!');
-  } catch {
-    alert('Не удалось сохранить историю');
-  }
+    const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body:JSON.stringify({action:'saveShift',date,assignments:snapshot})});
+    const d = await r.json();
+    if (!r.ok || !d.success) throw new Error(d.error || 'Сохранение не подтверждено');
+    alert('Смена сохранена в общей истории: '+date);
+  } catch(e) { alert('Не удалось подтвердить сохранение: '+e.message); }
+  finally { button.disabled = false; }
 }
-
-function showHistory() {
+async function showHistory() {
+  try { await refreshHistory(); } catch(e) { el('history').textContent = 'Не удалось загрузить историю: '+e.message; return; }
   const container = el('history');
   container.replaceChildren();
 
