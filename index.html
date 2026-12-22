@@ -53,7 +53,7 @@ small { color: #667085; }
 
 <div class="card">
   <b>Дата смены</b>
-  <input type="date" id="date" readonly>
+  <input type="date" id="date">
 </div>
 
 <div class="card">
@@ -116,12 +116,18 @@ el('date').value = new Intl.DateTimeFormat(
   'sv-SE', { timeZone: 'Europe/Moscow' }
 ).format(new Date());
 
+let requestId = 0;
 async function loadStaff() {
+  const id = ++requestId;
+  const date = el('date').value;
+  el('staff').value = '';
+  assignments = [];
+  render();
   el('status').textContent = 'Загружаем график...';
 
   try {
     const response = await fetch(
-      API + '?t=' + Date.now(),
+      API + '?action=getMorningStaff&date=' + encodeURIComponent(date) + '&t=' + Date.now(),
       { cache: 'no-store' }
     );
 
@@ -130,6 +136,8 @@ async function loadStaff() {
     }
 
     const data = await response.json();
+    if (id !== requestId) return;
+    if (data.success && data.date !== date) throw new Error('Сервер не вернул выбранную дату');
 
     if (data.error) {
       throw new Error(data.error);
@@ -145,6 +153,7 @@ async function loadStaff() {
       data.employees.length;
 
   } catch (error) {
+    if (id !== requestId) return;
     el('status').textContent =
       'Не удалось загрузить график: ' +
       error.message +
@@ -281,6 +290,7 @@ function showHistory() {
   });
 }
 
+el('date').addEventListener('change', loadStaff);
 loadStaff();
 </script>
 </body>
