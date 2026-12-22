@@ -44,11 +44,31 @@ button {
 }
 small { color: #667085; }
 #status { margin-bottom: 16px; }
+
+body {background:#171717;color:#f8f5f1;max-width:680px;padding:20px;}
+.card {background:#252525;border:1px solid #393939;}
+textarea,select,input {background:#181818;color:#fff;border-color:#505050;color-scheme:dark;}
+button {background:#b8212b;color:white;min-height:48px;}
+.secondary {background:#383838;color:#fff;}
+small,#status {color:#bdb7b3;}
+.brand {font-size:40px;font-weight:900;letter-spacing:-2px;border-bottom:4px solid #b8212b;padding-bottom:16px;}
+.nav {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0;}
+.nav button {margin:0;text-align:left;padding:16px;}
+button:disabled {opacity:.5;cursor:default;}
+[hidden] {display:none!important;}
 </style>
 </head>
 <body>
 
-<h1>☀️ Утренняя рутина</h1>
+<header class="brand">THE БЫК</header>
+<p>Команда · Рабочий портал</p>
+<nav class="nav">
+<button onclick="openSection('opening')">Открытие смены</button>
+<button onclick="openSection('history')">История смен</button>
+<button class="secondary" disabled>Закрытие · скоро</button>
+<button class="secondary" disabled>Чаевые · скоро</button>
+</nav>
+<section id="opening" hidden><h2>Открытие смены</h2>
 <div id="status">Загружаем график...</div>
 
 <div class="card">
@@ -83,11 +103,11 @@ small { color: #667085; }
 <div id="result"></div>
 
 <button id="saveButton" onclick="save()">Сохранить смену</button>
-<button class="secondary" onclick="showHistory()">
+<button class="secondary" onclick="openSection('history')">
   История смен
 </button>
 
-<div id="history"></div>
+</section><section id="historyPanel" hidden><h2>История смен</h2><div id="history"></div></section>
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbyp1cemMrle_J7_5P2SMSqH_SpR_9e9cwbdQ1kW3jKS3p2aYo9JdHjT_d9bPK1lTSOGdQ/exec';
@@ -202,9 +222,19 @@ async function generate() {
     return { task, name };
   });
 
+  const assigned = new Set(assignments.map(a => a.name));
+  staff.filter(name => !assigned.has(name)).forEach(name => {
+    const task = [...tasks].sort((a,b) => assignments.filter(x=>x.task===a).length - assignments.filter(x=>x.task===b).length)[0];
+    assignments.push({task,name});
+  });
   render();
 }
 
+function openSection(section) {
+  el('opening').hidden = section !== 'opening';
+  el('historyPanel').hidden = section !== 'history';
+  if(section === 'history') showHistory();
+}
 function render() {
   const result = el('result');
   result.replaceChildren();
