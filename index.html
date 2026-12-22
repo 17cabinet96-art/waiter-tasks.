@@ -137,6 +137,7 @@ const API = 'https://script.google.com/macros/s/AKfycbyp1cemMrle_J7_5P2SMSqH_SpR
 const el = id => document.getElementById(id);
 
 const taskDetails = {"Столы, стулья и свет":"Выровнять столы и стулья по позиционнику. Подкрутить шатающиеся столы; о неисправностях сообщить наставнику. Направить споты в центр столов, кроме больших.","Зал: зоны 1–3":"Проверить диваны и стулья на пыль и грязь, протереть. Поправить подушки: верх по одной линии, низ заправлен. Перепроверить и протереть столы, проверить подстолья на жвачки, при необходимости протереть ножки. Расставить менажи по нумерации.","Зал: зоны 4–5":"Проверить диваны и стулья на пыль и грязь, протереть. Поправить подушки: верх по одной линии, низ заправлен. Перепроверить и протереть столы, проверить подстолья на жвачки, при необходимости протереть ножки. Расставить менажи по нумерации.","Зал: зоны 6–7":"Проверить диваны и стулья на пыль и грязь, протереть. Поправить подушки: верх по одной линии, низ заправлен. Перепроверить и протереть столы, проверить подстолья на жвачки, при необходимости протереть ножки. Расставить менажи по нумерации.","Стейшены и сборка с собой":"Проверить чистоту, ведёрки с водой, новые красные, жёлтые и синие тряпки в чистых контейнерах. Протереть кипер, принтер, терминал. Убрать личные вещи. Проверить приборы в кассетницах, салфетки сухие и влажные, зубочистки, сахар, свечи, перчатки для накрутки и виниловые, натирки, тряпки для столов, три контейнера для крошек, чистые наполненные подписанные пульверизаторы с исправными триггерами, маркировку антисептика, чек-ленту, прозрачные соусники, запасные солонки и перечницы. Подойти к наставнику и вместе сходить на хозку. Затарить зону сборки с собой.","Роксы":"Проверить натёртые роксы с закрытия и расставить на столы. На полное накрытие около 220 штук.","Бутылки":"Расставить натёртые и наполненные по стандарту бутылки. На полное накрытие 110 штук."};
+taskDetails['После 10:00']=document.querySelector('#opening .card details p').textContent;
 let assignments = [];
 let history = [];
 
@@ -219,37 +220,26 @@ async function generate() {
     return;
   }
 
-  const load = Object.create(null);
-  staff.forEach(name => load[name] = 0);
-
-  assignments = tasks.map(task => {
-    const score = name => history
-      .filter(day => day.date !== el('date').value)
-      .flatMap(day => day.assignments)
-      .filter(a => a.name === name && a.task === task)
-      .length;
-
-    const random = Object.fromEntries(
-      staff.map(name => [name, Math.random()])
-    );
-
-    const sorted = [...staff].sort((a, b) =>
-      load[a] - load[b] ||
-      score(a) - score(b) ||
-      random[a] - random[b]
-    );
-
-    const name = sorted[0];
-    load[name]++;
-
-    return { task, name };
-  });
-
-  const assigned = new Set(assignments.map(a => a.name));
-  staff.filter(name => !assigned.has(name)).forEach(name => {
-    const task = [...tasks].sort((a,b) => assignments.filter(x=>x.task===a).length - assignments.filter(x=>x.task===b).length)[0];
-    assignments.push({task,name});
-  });
+  const load = Object.fromEntries(staff.map(n=>[n,0]));
+  assignments=[];
+  const tables='Столы, стулья и свет', station='Стейшены и сборка с собой', extra='После 10:00';
+  function assign(task,count,weight,preferUnused=false){
+    const chosen=new Set();
+    const prior=n=>history.filter(d=>d.date<date).flatMap(d=>d.assignments).filter(a=>a.name===n&&a.task===task).length;
+    for(let i=0;i<Math.min(count,staff.length);i++){
+      const random=Object.fromEntries(staff.map(n=>[n,Math.random()]));
+      const n=staff.filter(n=>!chosen.has(n)).sort((a,b)=>load[a]-load[b]||prior(a)-prior(b)||random[a]-random[b])[0];
+      chosen.add(n);load[n]+=weight;assignments.push({task,name:n});
+    }
+  }
+  const zones=tasks.filter(t=>t.startsWith('Зал:'));
+  const primary=tasks.filter(t=>![tables,station,'Роксы','Бутылки',extra,...zones].includes(t));
+  if(tasks.includes(tables))assign(tables,staff.length>=7?3:2,2);
+  zones.forEach(t=>assign(t,1,2));
+  if(tasks.includes(station))assign(station,staff.length>=7?2:1,2);
+  primary.forEach(t=>assign(t,1,1));
+  assign(extra,staff.length>=6?2:1,1);
+  for(const t of ['Роксы','Бутылки'])if(tasks.includes(t))staff.forEach(name=>assignments.push({task:t,name}));
   render();
 }
 
@@ -272,26 +262,29 @@ function render() {
   const left = document.createElement('b'); left.textContent = 'Исполнитель';
   const right = document.createElement('b'); right.textContent = 'Задачи и подзадачи';
   header.append(left,right); result.appendChild(header);
-  staff.forEach(name => {
-    const row = document.createElement('div'); row.className='assignment-row';
-    const person = document.createElement('b'); person.className='assignment-person'; person.textContent=name;
-    const duties = document.createElement('div');
-    assignments.forEach((a,i)=>{
-      if(a.name.trim()!==name) return;
-      const block=document.createElement('div'); block.className='assignment-duty';
-      const title=document.createElement('b'); title.textContent=a.task; block.appendChild(title);
-      if(taskDetails[a.task]){
-        const list=document.createElement('ul');
-        taskDetails[a.task].split(/(?<=\.)\s+/).filter(Boolean).forEach(part=>{const li=document.createElement('li');li.textContent=part;list.appendChild(li);});
-        block.appendChild(list);
-      }
-      const select=document.createElement('select'); select.setAttribute('aria-label','Изменить исполнителя: '+a.task);
-      staff.forEach(n=>{const option=document.createElement('option');option.value=n;option.textContent=n===name?'Исполнитель: '+n:n;option.selected=n===name;select.appendChild(option);});
-      select.onchange=()=>{assignments[i].name=select.value;render();};
-      const edit=document.createElement('label'); edit.className='assignment-edit'; edit.textContent=a.task+' — '+name; edit.appendChild(select); el('editAssignments').appendChild(edit); duties.appendChild(block);
-    });
-    if(!duties.children.length) duties.textContent='Нет назначенных задач';
+  const groups=[...new Set(assignments.map(a=>a.task))];
+  const zones=groups.filter(t=>t.startsWith('Зал:'));
+  const blocks=groups.filter(t=>!zones.includes(t)).map(t=>[t]);
+  if(zones.length)blocks.splice(Math.min(1,blocks.length),0,zones);
+  for(const block of blocks){
+    const row=document.createElement('div');row.className='assignment-row';
+    const person=document.createElement('div');person.className='assignment-person';
+    const duties=document.createElement('div');duties.className='assignment-duty';
+    const names=[...new Set(assignments.filter(a=>block.includes(a.task)).map(a=>a.name))];
+    const common=block.length===1&&['Роксы','Бутылки'].includes(block[0])&&staff.every(n=>names.includes(n));
+    person.textContent=common?'Все':block.length>1?block.map(t=>assignments.filter(a=>a.task===t).map(a=>a.name).join(', ')+' — '+t.replace('Зал: ','')).join('\n'):names.join('\n');
+    person.style.whiteSpace='pre-line';
+    const title=document.createElement('b');title.textContent=block.length>1?'Чистота зала':block[0];duties.appendChild(title);
+    const detail=taskDetails[block[0]]||'';
+    if(detail){const p=document.createElement('div');p.textContent=detail;duties.appendChild(p);}
     row.append(person,duties);result.appendChild(row);
+  }
+  assignments.forEach((a,i)=>{
+    if(['Роксы','Бутылки'].includes(a.task))return;
+    const select=document.createElement('select');
+    staff.forEach(n=>{const option=document.createElement('option');option.value=n;option.textContent=n;option.selected=n===a.name;option.disabled=n!==a.name&&assignments.some(x=>x.task===a.task&&x.name===n);select.appendChild(option);});
+    select.onchange=()=>{assignments[i].name=select.value;render();};
+    const edit=document.createElement('label');edit.className='assignment-edit';edit.textContent=a.task+' — '+a.name;edit.appendChild(select);el('editAssignments').appendChild(edit);
   });
 }
 
