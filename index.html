@@ -74,6 +74,8 @@ body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 #result .assignment-duty{font-size:12px;border-color:#ddd}
 #result .assignment-row:last-child{border-bottom:0}
 .brand::before{display:none}
+#result .person-entry{line-height:1.4;padding:3px 0;overflow-wrap:anywhere}
+#result .person-entry+.person-entry{margin-top:4px}
 </style>
 </head>
 <body>
@@ -270,8 +272,15 @@ function render() {
     const duties=document.createElement('div');duties.className='assignment-duty';
     const names=[...new Set(assignments.filter(a=>block.includes(a.task)).map(a=>a.name))];
     const common=block.length===1&&['Роксы','Бутылки'].includes(block[0])&&staff.every(n=>names.includes(n));
-    person.textContent=common?'Все':block.length>1?block.map(t=>assignments.filter(a=>a.task===t).map(a=>a.name).join(', ')+' — '+t.replace('Зал: ','')).join('\n'):names.join('\n');
-    person.style.whiteSpace='pre-line';
+    function addPerson(name,zone){
+      const line=document.createElement('div');
+      line.className='person-entry';
+      line.textContent='— '+name+(zone?' · '+zone:'');
+      person.appendChild(line);
+    }
+    if(common)person.textContent='Все';
+    else if(block.length>1)block.forEach(t=>assignments.filter(a=>a.task===t).forEach(a=>addPerson(a.name,t.replace('Зал: ',''))));
+    else names.forEach(n=>addPerson(n));
     const title=document.createElement('b');title.textContent=block.length>1?'Чистота зала':block[0];duties.appendChild(title);
     const detail=taskDetails[block[0]]||'';
     if(detail){const p=document.createElement('div');p.textContent=detail;duties.appendChild(p);}
