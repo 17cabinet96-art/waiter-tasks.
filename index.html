@@ -63,7 +63,7 @@ button:disabled {opacity:.5;cursor:default;}
 .nav button:not(:disabled):active {transform:scale(.98);}
 body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 .assignment-row{display:grid;grid-template-columns:minmax(85px,30%) minmax(0,1fr);gap:12px;padding:12px 8px;border-bottom:1px solid #505050;background:#252525;overflow-wrap:anywhere}.assignment-header{background:#8e2028;border-radius:10px 10px 0 0}.assignment-person{font-size:14px}.assignment-duty{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #444;font-size:14px;line-height:1.45}.assignment-duty:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}.assignment-duty ul{padding-left:17px;margin:8px 0}.assignment-duty select{font-size:13px;padding:8px;max-width:100%}.assignment-duty li{margin-bottom:5px}#result{margin:16px 0;border-radius:10px;overflow:hidden}
-</style>
+.assignment-row{padding:7px 6px;gap:8px;grid-template-columns:minmax(75px,25%) minmax(0,1fr)}.assignment-duty{font-size:12px;line-height:1.3;padding-bottom:6px;margin-bottom:6px}.assignment-duty li{margin-bottom:2px}.assignment-duty ul{margin:4px 0}.assignment-person{font-size:12px}#result h3{font-size:15px;margin:8px 0}.assignment-edit{display:block;margin:10px 0}#editPanel{margin:12px 0}</style>
 </head>
 <body>
 
@@ -110,6 +110,7 @@ body {padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 </button>
 
 <div id="result"></div>
+<details id="editPanel" hidden><summary>Изменить исполнителей</summary><div id="editAssignments"></div></details>
 
 <button id="saveButton" onclick="save()">Сохранить смену</button>
 <button class="secondary" onclick="openSection('history')">
@@ -248,8 +249,11 @@ function openSection(section) {
 function render() {
   const result = el('result');
   result.replaceChildren();
+  el('editAssignments').replaceChildren();
+  el('editPanel').hidden=!assignments.length;
   const staff = [...new Set([...lines('staff'), ...assignments.map(a=>a.name)])];
   if (!assignments.length) return;
+  const heading=document.createElement('h3'); heading.textContent='Чек-лист открытия · '+el('date').value.split('-').reverse().join('.'); result.appendChild(heading);
   const header = document.createElement('div');
   header.className = 'assignment-row assignment-header';
   const left = document.createElement('b'); left.textContent = 'Исполнитель';
@@ -271,7 +275,7 @@ function render() {
       const select=document.createElement('select'); select.setAttribute('aria-label','Изменить исполнителя: '+a.task);
       staff.forEach(n=>{const option=document.createElement('option');option.value=n;option.textContent=n===name?'Исполнитель: '+n:n;option.selected=n===name;select.appendChild(option);});
       select.onchange=()=>{assignments[i].name=select.value;render();};
-      block.appendChild(select); duties.appendChild(block);
+      const edit=document.createElement('label'); edit.className='assignment-edit'; edit.textContent=a.task+' — '+name; edit.appendChild(select); el('editAssignments').appendChild(edit); duties.appendChild(block);
     });
     if(!duties.children.length) duties.textContent='Нет назначенных задач';
     row.append(person,duties);result.appendChild(row);
